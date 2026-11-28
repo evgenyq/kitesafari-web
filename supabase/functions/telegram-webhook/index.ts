@@ -1,6 +1,7 @@
 // Edge Function: telegram-webhook — the @kitesafaribot entry point.
 //   /start [access_code]   → anyone: button that opens the Mini App
 //   /start hi[_<tag>]      → greeting of the guest agent; the tag (e.g. hi_guild) is kept as where they came from
+//   /start, /start hi…     → someone who has been on a past trip (guest.ts pastTrips) and a trip open for sale: welcome back + trip button
 //   anyone else's text     → guest agent (guest.ts): answers from the FAQ and the brief, hands applications over
 //   x-sync-secret request  → due follow-ups (followups.ts), poked by the database only when something is due
 //   /new (admins)          → start a fresh conversation (also automatic after 12 h of silence)
@@ -17,7 +18,7 @@ import { createClient, type SupabaseClient } from 'https://esm.sh/@supabase/supa
 import { downloadFile, sendText, tg } from '../_shared/telegram.ts'
 import { NEW_CONVERSATION, runAgent } from './agent.ts'
 import { finishFollowUp, resolveFollowUp, sendDueFollowUps } from './followups.ts'
-import { GUEST_DAILY_MESSAGES, GUEST_DAILY_TURNS, runGuestAgent, SOURCE_EVENT } from './guest.ts'
+import { GUEST_DAILY_MESSAGES, GUEST_DAILY_TURNS, openTrips, pastTrips, runGuestAgent, sendTripButton, SOURCE_EVENT } from './guest.ts'
 import { resolveProposal } from './proposals.ts'
 import { MAX_VOICE_SECONDS, transcribe } from './voice.ts'
 
@@ -94,9 +95,11 @@ Deno.serve(async (req) => {
       const payload = text.split(' ')[1] ?? null
       const hi = payload?.match(/^hi(?:_([a-z0-9_-]{1,40}))?$/i)
       if (hi && !admin) {
-        EdgeRuntime.waitUntil(greetGuest(db, message.chat.id, hi[1] ?? null).catch((e) => console.error('greet:', e)))
+        EdgeRuntime.waitUntil(greetGuest(db, message.chat.id, hi[1] ?? null, message.from).catch((e) => console.error('greet:', e)))
         return ok()
       }
+      // A plain /start from someone who has been with us: straight to the open trip, as with the private link
+      if (!payload && !admin && (await welcomeBack(db, message.chat.id, message.from).catch((e) => { console.error('welcome back:', e); return false }))) return ok()
       EdgeRuntime.waitUntil(sendMiniAppButton(message.chat.id, hi ? null : payload).catch((e) => console.error('start:', e)))
       return ok()
     }
@@ -374,13 +377,29 @@ async function handleCallback(db: SupabaseClient, cq: NonNullable<TgUpdate['call
 }
 
 /** /start hi[_tag]: no model call — a fixed greeting; the tag stays in the chat as an event the agent will see. */
-async function greetGuest(db: SupabaseClient, chatId: number, tag: string | null) {
+async function greetGuest(db: SupabaseClient, chatId: number, tag: string | null, from: TgUser) {
   if (tag) {
     const text = `${SOURCE_EVENT} «${tag}»`
     const { data: seen } = await db.from('bot_messages').select('id').eq('chat_id', chatId).eq('role', 'event').eq('text', text).limit(1)
     if (!seen?.length) await db.from('bot_messages').insert({ chat_id: chatId, role: 'event', text })
   }
+  if (await welcomeBack(db, chatId, from)) return
   await sendText(chatId, 'Привет! Я бот кайт-сафари — недели на яхтах в Красном море с кайтами.\n\nНапиши, что интересует: когда следующий тур, как всё устроено, как попасть. Если хочешь поехать — расскажи, с кем и что важно в каюте, я передам Жене.')
+}
+
+/** Returning guest and an open trip: greet as one of ours and give the trip button. False — not the case. */
+async function welcomeBack(db: SupabaseClient, chatId: number, from: TgUser): Promise<boolean> {
+  const [past, open] = await Promise.all([pastTrips(db, from), openTrips(db)])
+  if (!past.length || !open.length) return false
+  const name = from.first_name ? `, ${from.first_name}` : ''
+  for (const [i, trip] of open.entries()) {
+    const text = i === 0
+      ? `Привет${name}! Рады видеть снова 🙌 Запись на «${trip.name}» открыта — выбирай каюту сам в приложении или напиши мне, что важно, и я подберу и забронирую.`
+      : `И ещё «${trip.name}»:`
+    await sendTripButton(chatId, text, trip.access_code)
+  }
+  await db.from('bot_messages').insert({ chat_id: chatId, role: 'event', text: `Бот поздоровался как со своим (ездил: ${past.join(', ')}) и прислал кнопку мини-аппа: ${open.map((t) => t.name).join(', ')}` })
+  return true
 }
 
 async function sendMiniAppButton(chatId: number, accessCode: string | null) {
