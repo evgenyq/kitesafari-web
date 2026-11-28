@@ -6,6 +6,7 @@ import { useTrip } from '../../hooks/useTrip'
 import { useAllCabins } from '../../hooks/useAllCabins'
 import { useAdmin } from '../../hooks/useAdmin'
 import { fetchSheetUrl } from '../../lib/cabinGuests'
+import { sortDecks } from '../../lib/utils'
 import type { Cabin } from '../../types'
 import styles from './AdminPage.module.css'
 
@@ -86,11 +87,7 @@ export function AdminPage() {
           <section key={yacht.id} className={styles.yachtSection}>
             <h2 className={styles.yachtName}>🛥️ {yacht.name}</h2>
 
-            {Object.entries(cabinsByDeck)
-              .sort(([deckA], [deckB]) => {
-                const order = { 'Lower Deck': 1, 'Main Deck': 2, 'Upper Deck': 3, 'Sun Deck': 4 }
-                return (order[deckA as keyof typeof order] || 999) - (order[deckB as keyof typeof order] || 999)
-              })
+            {sortDecks(cabinsByDeck)
               .map(([deck, cabins]) => (
                 <div key={deck} className={styles.deckGroup}>
                   <h3 className={styles.deckName}>{deck}</h3>

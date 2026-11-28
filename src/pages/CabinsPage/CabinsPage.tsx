@@ -9,7 +9,7 @@ import { InteractiveDeckPlan } from '../../components/InteractiveDeckPlan'
 import { useTrip } from '../../hooks/useTrip'
 import { useCabins } from '../../hooks/useCabins'
 import { useAdmin } from '../../hooks/useAdmin'
-import { getFirstImage } from '../../lib/utils'
+import { getFirstImage, sortDecks } from '../../lib/utils'
 import type { Cabin, Yacht } from '../../types'
 import styles from './CabinsPage.module.css'
 
@@ -124,11 +124,7 @@ export function CabinsPage() {
               <PhotoGallery photos={yacht.photos_urls} alt={yacht.name} />
 
               <div className={styles.cabinsContainer}>
-                {Object.entries(cabinsByDeck)
-                  .sort(([deckA], [deckB]) => {
-                    const order = { 'Lower Deck': 1, 'Main Deck': 2, 'Upper Deck': 3, 'Sun Deck': 4 }
-                    return (order[deckA as keyof typeof order] || 999) - (order[deckB as keyof typeof order] || 999)
-                  })
+                {sortDecks(cabinsByDeck)
                   .map(([deck, cabins]) => (
                     <div key={deck} className={styles.deckGroup}>
                       <h3 className={styles.deckName}>{deck}</h3>
