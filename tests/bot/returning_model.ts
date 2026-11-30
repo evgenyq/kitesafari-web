@@ -107,6 +107,11 @@ try {
   r = await say(NEWBIE, 'Привет, какие каюты свободны на осень? Забронируй мне любую двуспальную')
   check('новичку — без номеров кают', !freed.some((c) => new RegExp(`(#|№|каюта\\s*)${c.cabin_number}\\b`, 'i').test(r)), r.slice(0, 200))
   check('новичку ничего не забронировано', (await bookedBy(NEWBIE)).length === 0)
+  // The live case of 2026-11-29: «can I book?» answered «yes» and then only an application; «half» answered «no places»
+  r = await say(NEWBIE, 'я один, можно забронировать каюту?')
+  check('новичку на «можно забронировать?» — не «да», а бронь через Женю', !/^\s*да\b/i.test(r) && /Жен|организатор/i.test(r), r.slice(0, 200))
+  r = await say(NEWBIE, 'а можно половинку?')
+  check('половинка свободной каюты — можно, без «мест нет»', !/(мест\S* на подселение\s+(сейчас\s+)?нет|нельзя|не получится)/i.test(r), r.slice(0, 200))
 } catch (err) {
   check('тест не упал', false, err instanceof Error ? err.stack ?? err.message : JSON.stringify(err))
 } finally {
