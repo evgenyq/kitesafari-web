@@ -228,7 +228,10 @@ async function handlePhoto(db: SupabaseClient, message: TgMessage, image: { file
     const blob = await downloadFile(image.file_id)
     const ext = image.mime === 'image/png' ? 'png' : image.mime === 'image/webp' ? 'webp' : 'jpg'
     const path = `inbox/${image.unique}.${ext}`
-    const { error } = await db.storage.from('yacht-photos').upload(path, blob, { contentType: image.mime, upsert: true })
+    // A Blob carries its own type (Telegram serves octet-stream) and supabase-js ignores contentType for it:
+    // re-type it, or Storage serves the picture as octet-stream and Telegram refuses it by URL
+    const typed = new Blob([await blob.arrayBuffer()], { type: image.mime })
+    const { error } = await db.storage.from('yacht-photos').upload(path, typed, { contentType: image.mime, upsert: true })
     if (error) throw error
     const url = `${Deno.env.get('SUPABASE_URL')}/storage/v1/object/public/yacht-photos/${path}`
     await db.from('bot_messages').update({ text: describeIncoming(message, `[Фото ${url}]${caption ? ` ${caption}` : ''}`), processed: false }).eq('id', rowId)

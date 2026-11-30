@@ -8,6 +8,7 @@ import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2.39.0
 import { createProposal, STATUSES, STATUS_RU, type ProposalInput } from './proposals.ts'
 import { tokenCost } from './costs.ts'
 import { createSetupProposal, SETUP_TOOL, type SetupInput } from './setup.ts'
+import { SEND_IMAGES_TOOL, sendYachtImages } from './media.ts'
 import { FROM_OUTSIDE } from './notify.ts'
 import { ABOUT_MAX, closeNotes, findPeople, GUEST_BRIEF, livesIn, mergePeople, record, setGuestBrief, STATE_MAX, type RecordInput } from './people.ts'
 
@@ -172,6 +173,7 @@ export const TOOLS = [
       'Заменяет прежнюю справку тура целиком. Пока справки нет, бот говорит гостям, что запись не открыта, и только собирает заявки. Пустой text — убрать справку.',
     parameters: { type: 'object', properties: { trip_id: { type: 'string' }, text: { type: 'string' } }, required: ['trip_id', 'text'], additionalProperties: false },
   },
+  SEND_IMAGES_TOOL,
 ]
 
 export interface Ctx {
@@ -248,6 +250,7 @@ async function searchPeople(db: SupabaseClient, query: string): Promise<unknown>
 
 async function runTool(ctx: Ctx, name: string, args: any): Promise<unknown> {
   if (name === 'read_table') return readTable(ctx.db, args)
+  if (name === 'send_yacht_images') return sendYachtImages(ctx.db, ctx.chatId, args)
   if (name === 'search_people') {
     const found = await searchPeople(ctx.db, args.query ?? '') as { people?: { id: string }[] }
     ctx.seenPeople ??= new Set()
@@ -363,6 +366,7 @@ function instructions(ctx: Ctx, snapshot: string): string {
 - Текст «кто живёт» в каюте — свободный, обычно «@ник Имя Фамилия, …» через запятую, бывают «+ ребёнок», «STAFF». При правке сохраняй остальных жильцов дословно.
 - Статусы кают: ${STATUSES.map((s) => `${s} (${STATUS_RU[s]})`).join(', ')}. Если в каюте после правки никого — обычно Available; один человек в двухместной — обычно Half Available; спроси, если не очевидно. Paid — только если организатор сказал, что каюта оплачена целиком.
 - Обещание конкретной каюты человеку — это правка каюты (карточка), а не фраза в запросе: иначе одну каюту пообещают двоим.
+- Показать план палуб или фото лодки — send_yacht_images (картинки уходят прямо в чат).
 - Заведение тура, лодок, кают, цен, номеров, фото — инструмент propose_setup (одной карточкой). Цены у Олега обычно «за место» — в базу пиши за каюту (× мест); «за каюту» — как есть. Если не хватает дат, состава кают или цен — спроси одним списком, не выдумывай. Лодку, которая уже есть в разделе «Лодки», не создавай заново — используй её id.
 - Сообщение «[Фото <url>] подпись» — присланное фото, уже загружено. Если по подписи или разговору не ясно, к какой лодке оно и фото это или план палуб — спроси. Пачку фото оформляй одной карточкой.
 

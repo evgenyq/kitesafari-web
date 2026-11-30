@@ -9,6 +9,7 @@
 
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2.39.0'
 import { agentLoop } from './agent.ts'
+import { SEND_IMAGES_TOOL, sendYachtImages } from './media.ts'
 import { BOOKING_TYPE_LABELS, bookCabin } from '../_shared/booking.ts'
 import { tg } from '../_shared/telegram.ts'
 import type { BookingType } from '../_shared/types.ts'
@@ -47,6 +48,7 @@ const TOOLS = [
       additionalProperties: false,
     },
   },
+  SEND_IMAGES_TOOL,
 ]
 
 const RETURNING_TOOLS = [
@@ -376,7 +378,8 @@ function instructions(ctx: GuestCtx, snapshot: string, past: string[] = []): str
    — если к слову: катается ли на кайте, кто позвал или откуда узнал.
    Один-два вопроса за раз, не больше трёх заходов; на вопросы человека сначала отвечай. Не ответил или «всё равно» — это тоже ответ, иди дальше. Если запись на тур ещё не открыта, хватит «кто, с кем и что важно» — запиши, чтобы ему сообщили при открытии.
 ${past.length ? '' : `   Бронь для него — только через организатора: сам ты не бронируешь. На «можно забронировать?» не отвечай «да» — скажи, что бронь оформляет Женя, и передай заявку с пожеланиями.
-`}3. Хочет отменить или изменить бронь — сам ничего не меняешь: передай (kind=change) и скажи, что организатор ответит.
+`}Просит план палуб или фото лодок — пришли их сам (send_yacht_images), это открытая информация.
+3. Хочет отменить или изменить бронь — сам ничего не меняешь: передай (kind=change) и скажи, что организатор ответит.
 После tell_organizer коротко подтверди: записал, Женя напишет сам. Новую заявку на то же самое не отправляй; существенное дополнение — отправь ещё раз одним сообщением.
 
 Чего нельзя:
@@ -403,6 +406,7 @@ export async function runGuestAgent(ctx: GuestCtx, upToId: number): Promise<stri
     tools,
     runTool: (name, args) =>
       name === 'tell_organizer' ? tellOrganizer(ctx, args)
+        : name === 'send_yacht_images' ? sendYachtImages(ctx.db, ctx.chatId, args)
         : past.length && name === 'send_booking_link' ? sendBookingLink(ctx, args.trip_id)
         : past.length && name === 'book_cabin' ? bookForGuest(ctx, args)
         : Promise.resolve({ error: `Неизвестный инструмент ${name}` }),
