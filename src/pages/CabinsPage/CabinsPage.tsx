@@ -17,7 +17,7 @@ export function CabinsPage() {
   const { accessCode } = useParams<{ accessCode: string }>()
   const { data: trip, loading: tripLoading } = useTrip(accessCode)
   const { data: cabinsByYacht, loading: cabinsLoading, error: cabinsError } = useCabins(trip?.id)
-  const { isAdmin } = useAdmin()
+  const { isAdmin } = useAdmin(trip?.id)
 
   // Interactive deck plan state
   const [interactivePlan, setInteractivePlan] = useState<{

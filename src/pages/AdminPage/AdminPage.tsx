@@ -12,8 +12,8 @@ import styles from './AdminPage.module.css'
 
 export function AdminPage() {
   const { accessCode } = useParams<{ accessCode: string }>()
-  const { isAdmin, loading: adminLoading } = useAdmin()
   const { data: trip, loading: tripLoading } = useTrip(accessCode)
+  const { isAdmin, loading: adminLoading } = useAdmin(trip?.id)
   const { data: cabinsByYacht, loading: cabinsLoading } = useAllCabins(trip?.id)
 
   const [selectedCabin, setSelectedCabin] = useState<Cabin | null>(null)
@@ -35,7 +35,7 @@ export function AdminPage() {
   }
 
   // Check admin access
-  if (adminLoading) {
+  if (tripLoading || (trip && adminLoading)) {
     return (
       <Layout>
         <div className={styles.loading}>Проверка прав доступа...</div>

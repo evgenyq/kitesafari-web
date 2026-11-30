@@ -1,59 +1,45 @@
 import { useState, useEffect } from 'react'
 
+// One answer per trip for the whole session: the admin button and the admin page ask the same thing
+const cache = new Map<string, Promise<boolean>>()
+
+/** Asks the server (cabin-guests checks Telegram initData against admin_users). Anything else — not an admin. */
+function checkAdmin(tripId: string): Promise<boolean> {
+  const initData = window.Telegram?.WebApp?.initData
+  if (!initData) return Promise.resolve(false)
+  if (!cache.has(tripId)) {
+    cache.set(tripId, fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/cabin-guests`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${import.meta.env.VITE_SUPABASE_ANON_KEY}`,
+        'X-Telegram-Init-Data': initData,
+      },
+      body: JSON.stringify({ trip_id: tripId }),
+    })
+      .then(async (r) => r.ok && (await r.json()).is_admin === true)
+      .catch(() => false))
+  }
+  return cache.get(tripId)!
+}
+
 /**
- * Hook to check if current user is an admin
- * Used for UI purposes only - actual security is on backend
+ * Is the current Telegram user an organiser (admin_users)? Decided by the server, not by the client:
+ * this only hides the admin UI — every admin action is checked on the server again.
  */
-export function useAdmin() {
-  const [isAdmin, setIsAdmin] = useState<boolean>(false)
-  const [loading, setLoading] = useState<boolean>(true)
-  const [error, setError] = useState<string | null>(null)
+export function useAdmin(tripId: string | undefined) {
+  const [isAdmin, setIsAdmin] = useState(false)
+  const [loading, setLoading] = useState(true)
 
   useEffect(() => {
-    const checkAdminStatus = async () => {
-      try {
-        const webApp = window.Telegram?.WebApp
-        if (!webApp || !webApp.initData) {
-          setError('Not running in Telegram')
-          setLoading(false)
-          return
-        }
+    if (!tripId) return
+    let alive = true
+    setLoading(true)
+    checkAdmin(tripId).then((ok) => {
+      if (alive) { setIsAdmin(ok); setLoading(false) }
+    })
+    return () => { alive = false }
+  }, [tripId])
 
-        // Call create-booking with a test request to check auth
-        // Backend will validate initData and return admin status
-        // For now, we'll use a simple check - backend validates on every request anyway
-
-        // TODO: Can create a dedicated /check-admin endpoint if needed
-        // For MVP, just check if initData exists (backend does real check)
-
-        const initData = webApp.initData
-        if (!initData) {
-          setIsAdmin(false)
-          setLoading(false)
-          return
-        }
-
-        // Try to parse user from initData (client-side hint only!)
-        const params = new URLSearchParams(initData)
-        const userParam = params.get('user')
-        if (userParam) {
-          // This is NOT secure - just a UI hint
-          // Real check happens on backend
-          // For MVP, assume non-admins just won't see the admin button
-          setIsAdmin(true) // Optimistic - backend will reject if not admin
-        }
-
-        setLoading(false)
-      } catch (err) {
-        console.error('Error checking admin status:', err)
-        setError('Failed to check admin status')
-        setIsAdmin(false)
-        setLoading(false)
-      }
-    }
-
-    checkAdminStatus()
-  }, [])
-
-  return { isAdmin, loading, error }
+  return { isAdmin, loading }
 }
